@@ -13,6 +13,7 @@ import AVFoundation
 final class PlayabilityTests: XCTestCase {
     
     private func checkStreamPlayability(stream: YouTubeKit.Stream) async throws -> Bool {
+        try await stream.waitUntilAvailable()
         do {
             let asset = AVAsset(url: stream.url)
             return try await asset.load(.isPlayable)

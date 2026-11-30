@@ -376,6 +376,7 @@ final class YouTubeKitTests: XCTestCase {
     
     private func isStreamReachable(_ stream: YouTubeKit.Stream?) async throws -> Bool {
         guard let stream else { return false }
+        try await stream.waitUntilAvailable()
         
         var request = URLRequest(url: stream.url)
         request.httpMethod = "head"
