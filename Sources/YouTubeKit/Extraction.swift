@@ -27,6 +27,8 @@ class Extraction {
     /// Allows to override player id in case we have a (currently) unsolvable in the future
     private static let PLAYER_ID_OVERRIDE: String? = nil
     private static let PLAYER_STS_OVERRIDE: Int? = nil
+    /// Fetches the `tv` variant (like yt-dlp), as the page's `player_ias*` variants of some players are unsolvable
+    private static let PLAYER_VARIANT_OVERRIDE: String? = "/tv-player-ias.vflset/tv-player-ias.js"
 
     /// Get the base JavaScript url
     class func jsURL(html: String) throws -> String {
@@ -36,12 +38,11 @@ class Extraction {
         // Replace potentially broken player ID with known working one
         // Format: /s/player/{PLAYER_ID}/{VARIANT_PATH}
         let playerIDPattern = NSRegularExpression(#"(/s/player/)([a-zA-Z0-9_]+)(/.*)"#)
-        if let PLAYER_ID_OVERRIDE,
-           let (_, groupMatches) = playerIDPattern.firstMatch(in: baseURL, includingGroups: [1, 2, 3]),
+        if let (_, groupMatches) = playerIDPattern.firstMatch(in: baseURL, includingGroups: [1, 2, 3]),
            let prefix = groupMatches[1]?.content,
-           let _ = groupMatches[2]?.content,
+           let playerID = groupMatches[2]?.content,
            let suffix = groupMatches[3]?.content {
-            let fixedURL = prefix + PLAYER_ID_OVERRIDE + suffix
+            let fixedURL = prefix + (PLAYER_ID_OVERRIDE ?? playerID) + (PLAYER_VARIANT_OVERRIDE ?? suffix)
             guard let normalizedURL = URL(string: fixedURL, relativeTo: URL(string: "https://youtube.com"))?.absoluteURL else {
                 throw YouTubeKitError.regexMatchError
             }
