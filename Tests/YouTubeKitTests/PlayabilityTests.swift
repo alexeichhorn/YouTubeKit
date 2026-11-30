@@ -14,6 +14,7 @@ final class PlayabilityTests: XCTestCase {
     
     private func checkStreamPlayability(stream: YouTubeKit.Stream) async throws -> Bool {
         do {
+            try await stream.waitUntilAvailable()
             let asset = AVAsset(url: stream.url)
             return try await asset.load(.isPlayable)
         } catch {
