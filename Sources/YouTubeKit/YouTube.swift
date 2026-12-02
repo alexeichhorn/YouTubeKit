@@ -139,7 +139,19 @@ public class YouTube {
 
         if let error = PlayabilityFailure.classify(status: status?.rawValue, messages: messages),
            status == .unplayable || status == .loginRequired || status == .error {
-            throw error
+            let canRetryWithSession: Bool
+            switch error {
+            case .videoAgeRestricted, .loginRequired, .videoPrivate, .membersOnly:
+                canRetryWithSession = session != nil
+            default:
+                canRetryWithSession = false
+            }
+
+            // Give an explicitly supplied, user-authorized session a chance to satisfy the gate
+            // through the InnerTube client fallback before surfacing the playability error.
+            if !canRetryWithSession {
+                throw error
+            }
         }
 
         if status == .liveStream {
