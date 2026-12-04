@@ -14,6 +14,7 @@ public enum YouTubeKitError: String, Error {
     case regexMatchError
     case videoUnavailable
     case videoAgeRestricted
+    case loginRequired
     case liveStreamError
     case videoPrivate
     case recordingUnavailable
@@ -30,6 +31,9 @@ extension YouTubeKitError: LocalizedError {
 
         case .videoAgeRestricted:
             return NSLocalizedString("Video age restricted", comment: "")
+
+        case .loginRequired:
+            return NSLocalizedString("Sign in is required to watch this video", comment: "")
 
         case .liveStreamError:
             return NSLocalizedString("Can't extract video from livestream", comment: "")
