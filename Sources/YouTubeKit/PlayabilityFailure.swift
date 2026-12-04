@@ -39,6 +39,22 @@ enum PlayabilityFailure {
         }
     }
 
+    static func availabilityError(status: String?, messages: [String]) -> YouTubeKitError? {
+        let classified = classify(status: status, messages: messages)
+        switch classified {
+        case .videoPrivate, .membersOnly:
+            return classified
+        default:
+            break
+        }
+
+        // Keep generic LOGIN_REQUIRED and UNPLAYABLE responses eligible for alternate clients.
+        if status?.uppercased() == "ERROR" {
+            return .videoUnavailable
+        }
+        return nil
+    }
+
     private static func containsAny(_ text: String, _ fragments: [String]) -> Bool {
         fragments.contains { text.contains($0) }
     }

@@ -137,21 +137,8 @@ public class YouTube {
     public func checkAvailability() async throws {
         let (status, messages) = try Extraction.playabilityStatus(watchHTML: await watchHTML)
 
-        if let error = PlayabilityFailure.classify(status: status?.rawValue, messages: messages),
-           status == .unplayable || status == .loginRequired || status == .error {
-            let canRetryWithSession: Bool
-            switch error {
-            case .videoAgeRestricted, .loginRequired, .videoPrivate, .membersOnly:
-                canRetryWithSession = session != nil
-            default:
-                canRetryWithSession = false
-            }
-
-            // Give an explicitly supplied, user-authorized session a chance to satisfy the gate
-            // through the InnerTube client fallback before surfacing the playability error.
-            if !canRetryWithSession {
-                throw error
-            }
+        if let error = PlayabilityFailure.availabilityError(status: status?.rawValue, messages: messages) {
+            throw error
         }
 
         if status == .liveStream {
@@ -439,7 +426,10 @@ public class YouTube {
         let innertubeResponse = try await innertube.player(videoID: videoID)
 
         if let playabilityStatus = innertubeResponse.playabilityStatus,
-           let error = PlayabilityFailure.classify(status: playabilityStatus.status, messages: [playabilityStatus.reason].compactMap { $0 } + (playabilityStatus.messages ?? [])) {
+           let error = PlayabilityFailure.classify(
+                status: playabilityStatus.status,
+                messages: [playabilityStatus.reason].compactMap { $0 } + (playabilityStatus.messages ?? []) + playabilityStatus.errorScreenMessages
+           ) {
             throw error
         }
 

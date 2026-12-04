@@ -179,6 +179,7 @@ class InnerTube {
         
         // A caller-provided session is only attached to YouTube-owned hosts.
         session?.apply(to: &request)
+        session?.applyAuthorization(to: &request)
         
         let (responseData, _) = try await URLSession.shared.data(for: request)
         
@@ -213,6 +214,50 @@ class InnerTube {
             let status: String?
             let reason: String?
             let messages: [String]?
+            let errorScreen: ErrorScreen?
+
+            var errorScreenMessages: [String] {
+                guard let errorScreen else { return [] }
+                return [
+                    errorScreen.playerErrorMessageRenderer?.reason?.text,
+                    errorScreen.playerErrorMessageRenderer?.subreason?.text,
+                    errorScreen.playerInterstitialRenderer?.content?.interstitialViewModel?.title?.text,
+                    errorScreen.playerInterstitialRenderer?.content?.interstitialViewModel?.description?.text
+                ].compactMap { $0 }.filter { !$0.isEmpty }
+            }
+
+            struct ErrorScreen: Decodable {
+                let playerErrorMessageRenderer: PlayerErrorMessageRenderer?
+                let playerInterstitialRenderer: PlayerInterstitialRenderer?
+            }
+            struct PlayerErrorMessageRenderer: Decodable {
+                let reason: MessageText?
+                let subreason: MessageText?
+            }
+            struct PlayerInterstitialRenderer: Decodable {
+                let content: InterstitialContent?
+            }
+            struct InterstitialContent: Decodable {
+                let interstitialViewModel: InterstitialViewModel?
+            }
+            struct InterstitialViewModel: Decodable {
+                let title: MessageText?
+                let description: MessageText?
+            }
+            struct MessageText: Decodable {
+                let simpleText: String?
+                let content: String?
+                let runs: [TextRun]?
+                var text: String? {
+                    if let simpleText { return simpleText }
+                    if let content { return content }
+                    let joined = runs?.compactMap(\.text).joined() ?? ""
+                    return joined.isEmpty ? nil : joined
+                }
+            }
+            struct TextRun: Decodable {
+                let text: String?
+            }
         }
 
         struct VideoDetails: Decodable {
