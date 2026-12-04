@@ -73,4 +73,19 @@ final class PlayabilityFailureTests: XCTestCase {
         XCTAssertTrue(header?.hasPrefix("SAPISIDHASH 1700000000_") == true)
         XCTAssertTrue(header?.contains("SAPISID3PHASH 1700000000_") == true)
     }
+
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
+    func testPlayabilityErrorWithoutVideoDetailsIsRetainedForFallback() throws {
+        let json = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age"}}"#
+        let response = try JSONDecoder().decode(InnerTube.VideoInfo.self, from: Data(json.utf8))
+        XCTAssertNil(response.videoDetails)
+        XCTAssertTrue(YouTube.isRelevantPlayerResponse(response, for: "video-id"))
+    }
+
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
+    func testPlayerResponseForDifferentVideoIDIsStillRejected() throws {
+        let json = #"{"videoDetails":{"videoId":"other-video"}}"#
+        let response = try JSONDecoder().decode(InnerTube.VideoInfo.self, from: Data(json.utf8))
+        XCTAssertFalse(YouTube.isRelevantPlayerResponse(response, for: "video-id"))
+    }
 }

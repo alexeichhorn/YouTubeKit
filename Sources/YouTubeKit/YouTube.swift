@@ -385,11 +385,11 @@ public class YouTube {
                 videoInfos.append(watchVideoInfo)
             }
             
-            // remove video infos with incorrect videoID
-            for (i, videoInfo) in videoInfos.enumerated() where videoInfo.videoDetails?.videoId != videoID {
+            // Keep responses for this video and gate responses that explain why it cannot be played.
+            for (i, videoInfo) in videoInfos.enumerated() where !Self.isRelevantPlayerResponse(videoInfo, for: videoID) {
                 os_log("Skipping player response from client %{public}i. Got player response for %{public}@ instead of %{public}@", log: log, type: .info, i, videoInfo.videoDetails?.videoId ?? "nil", videoID)
             }
-            videoInfos = videoInfos.filter { $0.videoDetails?.videoId == videoID }
+            videoInfos = videoInfos.filter { Self.isRelevantPlayerResponse($0, for: videoID) }
             
             if videoInfos.isEmpty {
                 throw errors.first ?? YouTubeKitError.extractError
@@ -400,6 +400,16 @@ public class YouTube {
         }
     }
     
+    static func isRelevantPlayerResponse(_ videoInfo: InnerTube.VideoInfo, for requestedVideoID: String) -> Bool {
+        if let responseVideoID = videoInfo.videoDetails?.videoId {
+            return responseVideoID == requestedVideoID
+        }
+
+        // A player response without videoDetails can still carry the sign-in or age-gate reason
+        // needed to reach the authenticated WEB_CREATOR fallback.
+        return videoInfo.playabilityStatus != nil
+    }
+
     private func loadAdditionalVideoInfos(forClient client: InnerTube.ClientType) async throws -> InnerTube.VideoInfo {
         let signatureTimestamp = try await signatureTimestamp
         let ytcfg = if client == .webEmbed {
