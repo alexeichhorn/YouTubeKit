@@ -53,6 +53,7 @@ final class PlayabilityFailureTests: XCTestCase {
         XCTAssertEqual(PlayabilityFailure.classify(status: response.playabilityStatus?.status, messages: response.playabilityStatus?.errorScreenMessages ?? []), .videoAgeRestricted)
     }
 
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
     func testCookieAuthorizationIncludesSupportedSAPISIDVariants() {
         let header = YouTubeSession.authorizationHeader(
             cookieHeader: "SAPISID=primary; __Secure-1PAPISID=one; __Secure-3PAPISID=three",
@@ -62,6 +63,7 @@ final class PlayabilityFailureTests: XCTestCase {
         XCTAssertEqual(header, "SAPISIDHASH 1700000000_0483023a5bfb982b022e6fa5bf626ee8040b896c SAPISID1PHASH 1700000000_01ca8712a198105a3f0999f890c24137388b7fff SAPISID3PHASH 1700000000_7f5cf0ef7325a890a89cc0dc432ce24c7bae42dc")
     }
 
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
     func testSecureThreePartyCookieCanSupplyPrimaryAuthorization() {
         let header = YouTubeSession.authorizationHeader(
             cookieHeader: "__Secure-3PAPISID=three",

@@ -34,6 +34,7 @@ public struct YouTubeSession: Sendable {
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
     }
 
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
     func applyAuthorization(to request: inout URLRequest, timestamp: Int = Int(Date().timeIntervalSince1970.rounded())) {
         guard isYouTubeRequest(request) else { return }
         let origin = "https://www.youtube.com"
@@ -43,6 +44,7 @@ public struct YouTubeSession: Sendable {
         }
     }
 
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
     static func authorizationHeader(cookieHeader: String, origin: String, timestamp: Int) -> String? {
         #if canImport(CryptoKit)
         var cookies: [String: String] = [:]
