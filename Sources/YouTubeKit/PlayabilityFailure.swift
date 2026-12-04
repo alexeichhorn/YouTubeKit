@@ -7,6 +7,13 @@ import Foundation
 
 enum PlayabilityFailure {
     static func classify(status: String?, messages: [String]) -> YouTubeKitError? {
+        switch status?.uppercased() {
+        case "AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED":
+            return .videoAgeRestricted
+        default:
+            break
+        }
+
         let explanation = messages.joined(separator: " ").lowercased()
 
         if containsAny(explanation, [

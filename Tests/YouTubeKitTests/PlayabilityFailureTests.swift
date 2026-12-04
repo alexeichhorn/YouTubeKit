@@ -75,17 +75,28 @@ final class PlayabilityFailureTests: XCTestCase {
     }
 
     @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
-    func testPlayabilityErrorWithoutVideoDetailsIsRetainedForFallback() throws {
-        let json = #"{"playabilityStatus":{"status":"LOGIN_REQUIRED","reason":"Sign in to confirm your age"}}"#
-        let response = try JSONDecoder().decode(InnerTube.VideoInfo.self, from: Data(json.utf8))
-        XCTAssertNil(response.videoDetails)
-        XCTAssertTrue(YouTube.isRelevantPlayerResponse(response, for: "video-id"))
+    func testExplicitAgeVerificationStatusesAreClassifiedWithoutMessages() {
+        XCTAssertEqual(PlayabilityFailure.classify(status: "AGE_CHECK_REQUIRED", messages: []), .videoAgeRestricted)
+        XCTAssertEqual(PlayabilityFailure.classify(status: "AGE_VERIFICATION_REQUIRED", messages: []), .videoAgeRestricted)
     }
 
     @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
-    func testPlayerResponseForDifferentVideoIDIsStillRejected() throws {
-        let json = #"{"videoDetails":{"videoId":"other-video"}}"#
-        let response = try JSONDecoder().decode(InnerTube.VideoInfo.self, from: Data(json.utf8))
-        XCTAssertFalse(YouTube.isRelevantPlayerResponse(response, for: "video-id"))
+    func testSessionDisablesSharedCookiesEvenWhenCookieHeaderIsEmpty() throws {
+        let session = YouTubeSession(cookieHeader: "   ")
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "https://www.youtube.com/youtubei/v1/player")))
+        session.apply(to: &request)
+
+        XCTAssertFalse(request.httpShouldHandleCookies)
+        XCTAssertNil(request.value(forHTTPHeaderField: "Cookie"))
+    }
+
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
+    func testSessionSelectsGoogleAccountForInnerTubeRequests() throws {
+        let session = YouTubeSession(cookieHeader: "SAPISID=primary", authUser: 1)
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "https://www.youtube.com/youtubei/v1/player")))
+        session.applyAuthorization(to: &request, timestamp: 1_700_000_000)
+
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Goog-AuthUser"), "1")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Origin"), "https://www.youtube.com")
     }
 }

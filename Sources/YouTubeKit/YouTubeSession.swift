@@ -15,22 +15,29 @@ import CryptoKit
 /// Do not share session cookies or commit them to source control.
 public struct YouTubeSession: Sendable {
     private let cookieHeader: String
+    private let authUser: Int
 
-    /// - Parameter cookieHeader: The Cookie header value exported from the caller's own YouTube session.
-    public init(cookieHeader: String) {
+    /// - Parameters:
+    ///   - cookieHeader: The Cookie header value exported from the caller's own YouTube session.
+    ///   - authUser: The Google account slot selected in the caller's cookie jar (0 by default).
+    public init(cookieHeader: String, authUser: Int = 0) {
         self.cookieHeader = cookieHeader.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.authUser = max(0, authUser)
     }
 
     func apply(to request: inout URLRequest) {
-        guard isYouTubeRequest(request),
-              !cookieHeader.isEmpty,
+        guard isYouTubeRequest(request) else { return }
+
+        // An explicit session must never inherit cookies from the host app's shared cookie store,
+        // even when the supplied cookie header is empty or invalid.
+        request.httpShouldHandleCookies = false
+        guard !cookieHeader.isEmpty,
               !cookieHeader.contains("\r"),
               !cookieHeader.contains("\n") else {
             return
         }
 
         // Prevent URLSession.shared from storing the response's Set-Cookie values globally.
-        request.httpShouldHandleCookies = false
         request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
     }
 
@@ -39,6 +46,7 @@ public struct YouTubeSession: Sendable {
         guard isYouTubeRequest(request) else { return }
         let origin = "https://www.youtube.com"
         request.setValue(origin, forHTTPHeaderField: "X-Origin")
+        request.setValue(String(authUser), forHTTPHeaderField: "X-Goog-AuthUser")
         if let authorization = Self.authorizationHeader(cookieHeader: cookieHeader, origin: origin, timestamp: timestamp) {
             request.setValue(authorization, forHTTPHeaderField: "Authorization")
         }
