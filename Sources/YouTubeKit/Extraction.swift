@@ -143,7 +143,7 @@ class Extraction {
             return PLAYER_STS_OVERRIDE
         }
 
-        let pattern = NSRegularExpression(#"(?:signatureTimestamp|sts)\s*:\s*([0-9]{5})"#)
+        let pattern = NSRegularExpression(#"(?:signatureTimestamp|sts)\s*:\s*([0-9]{5,8})"#)
         if let match = pattern.firstMatch(in: js, group: 1) {
             return Int(match.content)
         }

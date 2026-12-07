@@ -96,6 +96,13 @@ final class ExtractionTests: XCTestCase {
         XCTAssertEqual(signatureTimestamp, 20515)
     }
 
+    func testSignatureTimestampKeepsAllEightDigits() throws {
+        // `tcl` player variants use 8-digit timestamps
+        let js = "signatureTimestamp:20777001"
+        let signatureTimestamp = Extraction.extractSignatureTimestamp(fromJS: js)
+        XCTAssertEqual(signatureTimestamp, 20777001)
+    }
+
     func testSignatureTimestampReturnsNilWhenMissing() throws {
         let js = "const player = {}"
         let signatureTimestamp = Extraction.extractSignatureTimestamp(fromJS: js)
