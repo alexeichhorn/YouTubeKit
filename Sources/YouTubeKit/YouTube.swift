@@ -138,8 +138,9 @@ public class YouTube {
     
     /// check whether the video is available
     public func checkAvailability() async throws {
+        let html = try await watchHTML
         // Skipped without an initial player response (e.g. embed page fallback), as InnerTube responses still report playability
-        guard case let (status, messages)? = try? Extraction.playabilityStatus(watchHTML: await watchHTML) else {
+        guard case let (status, messages)? = try? Extraction.playabilityStatus(watchHTML: html) else {
             return
         }
 
