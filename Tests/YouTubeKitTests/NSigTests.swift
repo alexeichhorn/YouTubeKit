@@ -196,6 +196,22 @@ struct NSigTests {
         NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/76ad2fe8/tv-player-es6.vflset/tv-player-es6.js")!, input: "V8pdMGD0Sz_M0DRT", output: "rBnTGCWGFpwByA"),
         NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/631d3938/tv-player-ias.vflset/tv-player-ias.js")!, input: "KBx1qz7jMhxELa8c", output: "ttPvh7WIptsgSw"),
         NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/631d3938/tv-player-es6.vflset/tv-player-es6.js")!, input: "KBx1qz7jMhxELa8c", output: "ttPvh7WIptsgSw"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/28c28ac0/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "Lh0g5nDTae8J_d6"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/28c28ac0/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "v3AtBn99yZFtq"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/b485e332/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "3zbfWwYE4asG8"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/b485e332/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "vSwisZogGk3ro4"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/92eef845/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "3tU2ya-IJqhNt"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/92eef845/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "Tk5OqnIAYVzPJeT"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/509ace55/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "p_1f2_a5tFb3Zv"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/509ace55/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "MuJWQLbS_Kvnx-c"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/13da8ba2/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "Z91NalfDVwsxN_"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/13da8ba2/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "C3ZpY0f04deQ"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/6509f6ab/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "YpzULeVdWNBp"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/6509f6ab/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "bIhakjc3r_LojgU"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/a8a2a618/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "xDNSyvZQDCkp"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/a8a2a618/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "mMejX6WFp0tA0"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/3661b2b3/tv-player-ias.vflset/tv-player-ias.js")!, input: "rYKKd90cGmViBQaX", output: "tgcTVQWa8TJ"),
+        NSigPlayerRequest(playerURL: URL(string: "https://www.youtube.com/s/player/3661b2b3/player_ias_tcl.vflset/en_US/base.js")!, input: "rYKKd90cGmViBQaX", output: "40yTxc5suauj"),
     ])
     func nSigForPlayerURL(_ request: NSigPlayerRequest) async throws {
         let js = try await downloadJavascript(fromURL: request.playerURL)
