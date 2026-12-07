@@ -67,16 +67,18 @@ public class YouTube {
     
     let useOAuth: Bool
     let allowOAuthCache: Bool
+    private let session: YouTubeSession?
     
     let methods: [ExtractionMethod]
     
     private let log = OSLog(YouTube.self)
     
     /// - parameter methods: Methods used to extract streams from the video - ordered by priority (Default: `local` on iOS, macOS, tvOS, visionOS; `remote` on watchOS)
-    public init(videoID: String, proxies: [String: URL] = [:], useOAuth: Bool = false, allowOAuthCache: Bool = false, methods: [ExtractionMethod] = .default) {
+    public init(videoID: String, proxies: [String: URL] = [:], useOAuth: Bool = false, allowOAuthCache: Bool = false, methods: [ExtractionMethod] = .default, session: YouTubeSession? = nil) {
         self.videoID = videoID
         self.useOAuth = useOAuth
         self.allowOAuthCache = allowOAuthCache
+        self.session = session
         // TODO: install proxies if needed
         
         if methods.isEmpty {
@@ -91,9 +93,9 @@ public class YouTube {
     }
     
     /// - parameter methods: Methods used to extract streams from the video - ordered by priority (Default: `local` on iOS, macOS, tvOS, visionOS; `remote` on watchOS)
-    public convenience init(url: URL, proxies: [String: URL] = [:], useOAuth: Bool = false, allowOAuthCache: Bool = false, methods: [ExtractionMethod] = .default) {
+    public convenience init(url: URL, proxies: [String: URL] = [:], useOAuth: Bool = false, allowOAuthCache: Bool = false, methods: [ExtractionMethod] = .default, session: YouTubeSession? = nil) {
         let videoID = Extraction.extractVideoID(from: url.absoluteString) ?? ""
-        self.init(videoID: videoID, proxies: proxies, useOAuth: useOAuth, allowOAuthCache: allowOAuthCache, methods: methods)
+        self.init(videoID: videoID, proxies: proxies, useOAuth: useOAuth, allowOAuthCache: allowOAuthCache, methods: methods, session: session)
     }
     
     
@@ -106,6 +108,7 @@ public class YouTube {
             request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
             request.setValue("en-US,en", forHTTPHeaderField: "accept-language")
             request.httpShouldHandleCookies = false
+            session?.apply(to: &request)
             let (data, _) = try await URLSession.shared.data(for: request)
             _watchHTML = String(data: data, encoding: .utf8) ?? ""
             return _watchHTML!
@@ -122,6 +125,7 @@ public class YouTube {
             request.setValue("en-US,en", forHTTPHeaderField: "accept-language")
             request.setValue("https://www.reddit.com/", forHTTPHeaderField: "Referer")
             request.httpShouldHandleCookies = false
+            session?.apply(to: &request)
             let (data, _) = try await URLSession.shared.data(for: request)
             _embedHTML = String(data: data, encoding: .utf8) ?? ""
             return _embedHTML!
@@ -133,26 +137,15 @@ public class YouTube {
     public func checkAvailability() async throws {
         let (status, messages) = try Extraction.playabilityStatus(watchHTML: await watchHTML)
 
-        switch status {
-        case .unplayable:
-            if messages.contains(where: { $0.starts(with: "Join this channel to get access to members-only content") }) {
-                throw YouTubeKitError.membersOnly
-            }
-        case .loginRequired:
-            if messages.contains(where: {
-                $0 == "Private video" || $0.starts(with: "This is a private video") || $0.starts(with: "This video is private")
-            }) {
-                throw YouTubeKitError.videoPrivate
-            }
-        case .error:
-            throw YouTubeKitError.videoUnavailable
-        case .liveStream:
+        if let error = PlayabilityFailure.availabilityError(status: status?.rawValue, messages: messages) {
+            throw error
+        }
+
+        if status == .liveStream {
             let streamingData = try await videoInfos.map { $0.streamingData }
             if streamingData.allSatisfy({ $0?.hlsManifestUrl == nil }) {
                 throw YouTubeKitError.liveStreamError
             }
-        case .ok, .none:
-            break
         }
     }
     
@@ -364,8 +357,8 @@ public class YouTube {
             
             let innertubeClients: [InnerTube.ClientType] = [.tvSamsung, .visionOS, .web]
             
-            let results: [Result<InnerTube.VideoInfo, Error>] = await innertubeClients.concurrentMap { [videoID, useOAuth, allowOAuthCache] client in
-                let innertube = InnerTube(client: client, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache)
+            let results: [Result<InnerTube.VideoInfo, Error>] = await innertubeClients.concurrentMap { [videoID, useOAuth, allowOAuthCache, session] client in
+                let innertube = InnerTube(client: client, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache, session: session)
                 
                 do {
                     let innertubeResponse = try await innertube.player(videoID: videoID)
@@ -392,11 +385,11 @@ public class YouTube {
                 videoInfos.append(watchVideoInfo)
             }
             
-            // remove video infos with incorrect videoID
-            for (i, videoInfo) in videoInfos.enumerated() where videoInfo.videoDetails?.videoId != videoID {
+            // Keep responses for this video and gate responses that explain why it cannot be played.
+            for (i, videoInfo) in videoInfos.enumerated() where !Self.isRelevantPlayerResponse(videoInfo, for: videoID) {
                 os_log("Skipping player response from client %{public}i. Got player response for %{public}@ instead of %{public}@", log: log, type: .info, i, videoInfo.videoDetails?.videoId ?? "nil", videoID)
             }
-            videoInfos = videoInfos.filter { $0.videoDetails?.videoId == videoID }
+            videoInfos = videoInfos.filter { Self.isRelevantPlayerResponse($0, for: videoID) }
             
             if videoInfos.isEmpty {
                 throw errors.first ?? YouTubeKitError.extractError
@@ -407,6 +400,16 @@ public class YouTube {
         }
     }
     
+    static func isRelevantPlayerResponse(_ videoInfo: InnerTube.VideoInfo, for requestedVideoID: String) -> Bool {
+        if let responseVideoID = videoInfo.videoDetails?.videoId {
+            return responseVideoID == requestedVideoID
+        }
+
+        // A player response without videoDetails can still carry the sign-in or age-gate reason
+        // needed to reach the authenticated WEB_CREATOR fallback.
+        return videoInfo.playabilityStatus != nil
+    }
+
     private func loadAdditionalVideoInfos(forClient client: InnerTube.ClientType) async throws -> InnerTube.VideoInfo {
         let signatureTimestamp = try await signatureTimestamp
         let ytcfg = if client == .webEmbed {
@@ -414,7 +417,7 @@ public class YouTube {
         } else {
             try await ytcfg
         }
-        let innertube = InnerTube(client: client, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache)
+        let innertube = InnerTube(client: client, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache, session: session)
         let videoInfo = try await innertube.player(videoID: videoID)
         
         // ignore if incorrect videoID
@@ -429,11 +432,15 @@ public class YouTube {
     private func bypassAgeGate() async throws {
         let signatureTimestamp = try await signatureTimestamp
         let ytcfg = try await ytcfg
-        let innertube = InnerTube(client: .webCreator, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache)
+        let innertube = InnerTube(client: .webCreator, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache, session: session)
         let innertubeResponse = try await innertube.player(videoID: videoID)
 
-        if innertubeResponse.playabilityStatus?.status == "UNPLAYABLE" || innertubeResponse.playabilityStatus?.status == "LOGIN_REQUIRED" {
-            throw YouTubeKitError.videoAgeRestricted
+        if let playabilityStatus = innertubeResponse.playabilityStatus,
+           let error = PlayabilityFailure.classify(
+                status: playabilityStatus.status,
+                messages: [playabilityStatus.reason].compactMap { $0 } + (playabilityStatus.messages ?? []) + playabilityStatus.errorScreenMessages
+           ) {
+            throw error
         }
 
         if innertubeResponse.videoDetails?.videoId != videoID {

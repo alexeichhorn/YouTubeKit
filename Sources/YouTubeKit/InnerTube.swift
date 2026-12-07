@@ -91,6 +91,7 @@ class InnerTube {
     
     private let useOAuth: Bool
     private let allowCache: Bool
+    private let session: YouTubeSession?
     
     private let apiKey: String
     private let context: Context
@@ -103,7 +104,7 @@ class InnerTube {
     
     private let baseURL = "https://www.youtube.com/youtubei/v1"
     
-    init(client: ClientType = .ios, signatureTimestamp: Int?, ytcfg: Extraction.YtCfg, useOAuth: Bool = false, allowCache: Bool = true) {
+    init(client: ClientType = .ios, signatureTimestamp: Int?, ytcfg: Extraction.YtCfg, useOAuth: Bool = false, allowCache: Bool = true, session: YouTubeSession? = nil) {
         self.context = defaultClients[client]!.context
         self.apiKey = defaultClients[client]!.apiKey
         self.headers = defaultClients[client]!.headers
@@ -113,6 +114,7 @@ class InnerTube {
         self.ytcfg = ytcfg
         self.useOAuth = useOAuth
         self.allowCache = allowCache
+        self.session = session
         
         if useOAuth && allowCache {
             // TODO: load from cache file
@@ -175,7 +177,9 @@ class InnerTube {
             request.setValue(value, forHTTPHeaderField: key)
         }
         
-        // TODO: handle oauth auth case again
+        // A caller-provided session is only attached to YouTube-owned hosts.
+        session?.apply(to: &request)
+        session?.applyAuthorization(to: &request)
         
         let (responseData, _) = try await URLSession.shared.data(for: request)
         
@@ -209,6 +213,51 @@ class InnerTube {
         struct PlayabilityStatus: Decodable {
             let status: String?
             let reason: String?
+            let messages: [String]?
+            let errorScreen: ErrorScreen?
+
+            var errorScreenMessages: [String] {
+                guard let errorScreen else { return [] }
+                return [
+                    errorScreen.playerErrorMessageRenderer?.reason?.text,
+                    errorScreen.playerErrorMessageRenderer?.subreason?.text,
+                    errorScreen.playerInterstitialRenderer?.content?.interstitialViewModel?.title?.text,
+                    errorScreen.playerInterstitialRenderer?.content?.interstitialViewModel?.description?.text
+                ].compactMap { $0 }.filter { !$0.isEmpty }
+            }
+
+            struct ErrorScreen: Decodable {
+                let playerErrorMessageRenderer: PlayerErrorMessageRenderer?
+                let playerInterstitialRenderer: PlayerInterstitialRenderer?
+            }
+            struct PlayerErrorMessageRenderer: Decodable {
+                let reason: MessageText?
+                let subreason: MessageText?
+            }
+            struct PlayerInterstitialRenderer: Decodable {
+                let content: InterstitialContent?
+            }
+            struct InterstitialContent: Decodable {
+                let interstitialViewModel: InterstitialViewModel?
+            }
+            struct InterstitialViewModel: Decodable {
+                let title: MessageText?
+                let description: MessageText?
+            }
+            struct MessageText: Decodable {
+                let simpleText: String?
+                let content: String?
+                let runs: [TextRun]?
+                var text: String? {
+                    if let simpleText { return simpleText }
+                    if let content { return content }
+                    let joined = runs?.compactMap(\.text).joined() ?? ""
+                    return joined.isEmpty ? nil : joined
+                }
+            }
+            struct TextRun: Decodable {
+                let text: String?
+            }
         }
 
         struct VideoDetails: Decodable {
