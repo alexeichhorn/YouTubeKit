@@ -64,7 +64,22 @@ class SignatureSolver {
         }
         try evalResource("meriyah", "umd.js")
         try evalResource("astring", "umd.js")
-        
+
+        // JavaScriptCore lacks `require` (used by yt-ejs to import its dependencies)
+        // and `structuredClone` (used by meriyah to clone AST nodes)
+        ctx.evaluateScript(#"""
+            function require(name) {
+                const module = { meriyah: globalThis.meriyah, astring: globalThis.astring }[name];
+                if (!module) {
+                    throw new Error(`Missing library: ${name}`);
+                }
+                return module;
+            }
+            if (typeof globalThis.structuredClone !== "function") {
+                globalThis.structuredClone = (value) => JSON.parse(JSON.stringify(value));
+            }
+        """#)
+
         // Load generated yt-ejs helper
         try evalResource("yt_ejs_helper", "js")
     }
@@ -112,9 +127,9 @@ class SignatureSolver {
         let decoder = JSONDecoder()
         let json = try String(data: encoder.encode(input), encoding: .utf8)!
         
-        // Call the global `jsc` function defined by yt-ejs
+        // Call the solver exported by the global `jsc` module defined by yt-ejs
         ctx.setObject(json, forKeyedSubscript: "swiftInput" as NSString)
-        let js = "JSON.stringify(jsc(JSON.parse(swiftInput)))"
+        let js = "JSON.stringify(jsc.default(JSON.parse(swiftInput)))"
         guard let result = ctx.evaluateScript(js) else {
             throw SignatureSolverError.evaluationFailed
         }
