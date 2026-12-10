@@ -7,6 +7,27 @@
 
 import Foundation
 
+extension URLSession {
+
+    /// Runs an operation with a temporary session and invalidates it when the operation finishes.
+    ///
+    /// Outstanding tasks are allowed to complete before the session releases its delegate.
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
+    static func withTemporarySession<T>(
+        configuration: URLSessionConfiguration = .default,
+        delegate: URLSessionDelegate,
+        delegateQueue: OperationQueue? = nil,
+        operation: (URLSession) async throws -> T
+    ) async rethrows -> T {
+        let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: delegateQueue)
+        defer {
+            session.finishTasksAndInvalidate()
+        }
+        return try await operation(session)
+    }
+
+}
+
 final class ConfigurableURLSessionDelegate: NSObject, URLSessionTaskDelegate {
     
     let allowsRedirects: Bool
