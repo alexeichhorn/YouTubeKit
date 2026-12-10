@@ -27,8 +27,10 @@ final class PlayabilityTests: XCTestCase {
         let videoID = "QdBZY2fkU-0"
 #if canImport(JavaScriptCore)
         let youtubeLocal = YouTube(videoID: videoID, methods: [.local])
+        await XCTAssertLiveContent(youtubeLocal, false)
 #endif
         let youtubeRemote = YouTube(videoID: videoID, methods: [.remote])
+        await XCTAssertLiveContent(youtubeRemote, false)
 
         do {
 #if canImport(JavaScriptCore)
@@ -54,8 +56,10 @@ final class PlayabilityTests: XCTestCase {
         let videoID = "njX2bu-_Vw4"
 #if canImport(JavaScriptCore)
         let youtubeLocal = YouTube(videoID: videoID, methods: [.local])
+        await XCTAssertLiveContent(youtubeLocal, false)
 #endif
         let youtubeRemote = YouTube(videoID: videoID, methods: [.remote])
+        await XCTAssertLiveContent(youtubeRemote, false)
 
         do {
 #if canImport(JavaScriptCore)
@@ -73,6 +77,28 @@ final class PlayabilityTests: XCTestCase {
         } catch let error {
             XCTFail("did throw error: \(error)")
         }
+    }
+    
+    
+    func testAutoCombinedPlayerItemPlayability() async throws {
+        
+        let videoID = "Slj4-Sv-YNA"
+
+#if canImport(JavaScriptCore)
+        let youtubeLocal = YouTube(videoID: videoID, methods: [.local])
+        await XCTAssertLiveContent(youtubeLocal, false)
+        let localPlayerItem = try await youtubeLocal.playerItem()
+        let localIsPlayable = try await localPlayerItem.asset.load(.isPlayable)
+
+        XCTAssert(localIsPlayable, "Local player item should be playable")
+#endif
+
+        let youtubeRemote = YouTube(videoID: videoID, methods: [.remote])
+        await XCTAssertLiveContent(youtubeRemote, false)
+        let remotePlayerItem = try await youtubeRemote.playerItem()
+        let remoteIsPlayable = try await remotePlayerItem.asset.load(.isPlayable)
+
+        XCTAssert(remoteIsPlayable, "Remote player item should be playable")
     }
     
 }
