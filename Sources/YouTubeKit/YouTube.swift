@@ -106,8 +106,15 @@ public class YouTube {
             request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
             request.setValue("en-US,en", forHTTPHeaderField: "accept-language")
             request.httpShouldHandleCookies = false
-            let (data, _) = try await URLSession.shared.data(for: request)
-            _watchHTML = String(data: data, encoding: .utf8) ?? ""
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if response.url?.host?.hasSuffix("youtube.com") == false {
+                // Rate-limited IPs get redirected to a captcha page (google.com/sorry), while the embed page
+                // still provides the player JS URL and ytcfg
+                os_log("Watch page blocked, falling back to embed page", log: log, type: .info)
+                _watchHTML = try await embedHTML
+            } else {
+                _watchHTML = String(data: data, encoding: .utf8) ?? ""
+            }
             return _watchHTML!
         }
     }
@@ -138,7 +145,11 @@ public class YouTube {
     
     /// check whether the video is available
     public func checkAvailability() async throws {
-        let (status, messages) = try Extraction.playabilityStatus(watchHTML: await watchHTML)
+        let html = try await watchHTML
+        // Skipped without an initial player response (e.g. embed page fallback), as InnerTube responses still report playability
+        guard case let (status, messages)? = try? Extraction.playabilityStatus(watchHTML: html) else {
+            return
+        }
 
         switch status {
         case .unplayable:

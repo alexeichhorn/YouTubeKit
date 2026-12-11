@@ -143,7 +143,7 @@ class Extraction {
             return PLAYER_STS_OVERRIDE
         }
 
-        let pattern = NSRegularExpression(#"(?:signatureTimestamp|sts)\s*:\s*([0-9]{5})"#)
+        let pattern = NSRegularExpression(#"(?:signatureTimestamp|sts)\s*:\s*([0-9]{5,8})"#)
         if let match = pattern.firstMatch(in: js, group: 1) {
             return Int(match.content)
         }
@@ -238,52 +238,43 @@ class Extraction {
     
     /// Parses input html to find the end of a JavaScript object.
     class func findObjectFromStartpoint(html fullHTML: String, startPoint: String.Index) throws -> String {
-        let html = String(fullHTML[startPoint...])
-        guard ["{", "["].contains(html.first ?? " ") else {
+        // Walk Unicode scalars so combining marks after a quote do not merge with it into one Character.
+        let scalars = fullHTML[startPoint...].unicodeScalars
+        guard let first = scalars.first, first == "{" || first == "[" else {
             throw YouTubeKitError.htmlParseError
         }
-        
-        var stack = [html.first!]
-        var i = html.index(after: html.startIndex)
-        
-        let contextClosers: [Character: Character] = [
-            "{": "}",
-            "[": "]",
-            "\"": "\""
-        ]
-        
-        let endIndex = html.endIndex
-        while i < endIndex {
-            guard let currentContext = stack.last else {
-                break
-            }
-            let currentChar = html[i]
-            
-            // current context gets closed
-            if currentChar == contextClosers[currentContext] {
-                _ = stack.popLast()
-                i = html.index(after: i)
+
+        var closers: [Unicode.Scalar] = [first == "{" ? "}" : "]"]
+        var inString = false
+        var escaped = false
+
+        for i in scalars.indices.dropFirst() {
+            let scalar = scalars[i]
+            if inString {
+                if escaped {
+                    escaped = false
+                } else if scalar == "\\" {
+                    escaped = true
+                } else if scalar == "\"" {
+                    inString = false
+                }
                 continue
             }
-            
-            // strings require special context handling because they can contain context openers and closers
-            if currentContext == "\"" {
-                if currentChar == "\\" {
-                    i = html.index(i, offsetBy: 2)
-                    continue
+
+            switch scalar {
+            case "\"": inString = true
+            case "{": closers.append("}")
+            case "[": closers.append("]")
+            case "}", "]":
+                guard closers.popLast() == scalar else { throw YouTubeKitError.htmlParseError }
+                if closers.isEmpty {
+                    return String(scalars[...i])
                 }
-            } else {
-                // non-string contexts are when we need to look for context openers
-                if contextClosers.keys.contains(currentChar) {
-                    stack.append(currentChar)
-                }
+            default: break
             }
-            
-            i = html.index(after: i)
         }
-        
-        let fullObject = String(html[..<i])
-        return fullObject
+
+        throw YouTubeKitError.htmlParseError
     }
     
     /// JSONifies an object parsed from HTML.

@@ -24,7 +24,7 @@ final class PlayabilityTests: XCTestCase {
     
     func testStandardStreamNativePlayability() async {
 
-        let videoID = "V3dbG9pAi8I"
+        let videoID = "QdBZY2fkU-0"
 #if canImport(JavaScriptCore)
         let youtubeLocal = YouTube(videoID: videoID, methods: [.local])
         await XCTAssertLiveContent(youtubeLocal, false)
