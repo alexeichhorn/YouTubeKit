@@ -498,13 +498,36 @@ class Extraction {
 #endif
     
     /// Filter out all audio streams that are not original language (i.e. dubbed)
+    ///
+    /// YouTube tags every audio stream URL with `xtags`, e.g. `acont=original:lang=en-US`
+    /// or `acont=dubbed:lang=hi`. The tag does not depend on the display language of the
+    /// response, so it is checked first. The localized `displayName` ("English (US) original")
+    /// is the fallback for streams without the tag.
     class func filterOutDubbedAudio(streamManifest: [InnerTube.StreamingData.Format]) -> [InnerTube.StreamingData.Format] {
         streamManifest.filter { stream in
+            if let audioContent = audioContent(ofStreamURL: stream.url) {
+                return audioContent == "original"
+            }
             if let audioTrack = stream.audioTrack {
                 return audioTrack.displayName.lowercased().hasSuffix("original")
             }
             return true
         }
+    }
+
+    /// The `acont` value of a stream URL's `xtags` parameter (`original`, `dubbed`, `dubbed-auto`, `descriptive`, ...).
+    class func audioContent(ofStreamURL url: String?) -> String? {
+        guard let url,
+              let xtags = URLComponents(string: url)?.queryItems?.first(where: { $0.name == "xtags" })?.value else {
+            return nil
+        }
+        for tag in xtags.split(separator: ":") {
+            let parts = tag.split(separator: "=", maxSplits: 1)
+            if parts.count == 2, parts[0] == "acont" {
+                return String(parts[1])
+            }
+        }
+        return nil
     }
     
     /// Breaks up the data in the ``type`` key of the manifest, which contains the
