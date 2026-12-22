@@ -129,4 +129,27 @@ final class ExtractionTests: XCTestCase {
         XCTAssertEqual(ytcfg.embeddedPlayerEncryptedHostFlags, "test-flags")
     }
     
+
+    func testFilterOutDubbedAudioUsesXTagsBeforeDisplayName() throws {
+        let json = #"""
+        [
+            {"itag": 140, "mimeType": "audio/mp4", "url": "https://example.com/a?xtags=acont%3Ddubbed%3Alang%3Dhi", "audioTrack": {"displayName": "हिन्दी", "id": "hi.4", "audioIsDefault": true}},
+            {"itag": 140, "mimeType": "audio/mp4", "url": "https://example.com/b?xtags=acont%3Doriginal%3Alang%3Den-US", "audioTrack": {"displayName": "अंग्रेज़ी (अमेरिका) मूल", "id": "en-US.4", "audioIsDefault": false}},
+            {"itag": 140, "mimeType": "audio/mp4", "url": "https://example.com/c?xtags=acont%3Ddubbed-auto%3Alang%3Dde", "audioTrack": {"displayName": "German original", "id": "de.3", "audioIsDefault": false}},
+            {"itag": 251, "mimeType": "audio/webm", "url": "https://example.com/d", "audioTrack": {"displayName": "English (US) original", "id": "en-US.4", "audioIsDefault": true}},
+            {"itag": 251, "mimeType": "audio/webm", "url": "https://example.com/e", "audioTrack": {"displayName": "Spanish", "id": "es.3", "audioIsDefault": false}},
+            {"itag": 18, "mimeType": "video/mp4", "url": "https://example.com/f"}
+        ]
+        """#
+        let formats = try JSONDecoder().decode([InnerTube.StreamingData.Format].self, from: Data(json.utf8))
+        let kept = Extraction.filterOutDubbedAudio(streamManifest: formats).compactMap(\.url)
+        XCTAssertEqual(kept, ["https://example.com/b?xtags=acont%3Doriginal%3Alang%3Den-US", "https://example.com/d", "https://example.com/f"])
+    }
+
+    func testAudioContentReadsXTags() {
+        XCTAssertEqual(Extraction.audioContent(ofStreamURL: "https://x.googlevideo.com/videoplayback?itag=140&xtags=acont%3Doriginal%3Adrc%3D1%3Alang%3Den-US"), "original")
+        XCTAssertEqual(Extraction.audioContent(ofStreamURL: "https://x.googlevideo.com/videoplayback?xtags=lang%3Dhi%3Aacont%3Ddubbed-auto"), "dubbed-auto")
+        XCTAssertNil(Extraction.audioContent(ofStreamURL: "https://x.googlevideo.com/videoplayback?itag=18"))
+        XCTAssertNil(Extraction.audioContent(ofStreamURL: nil))
+    }
 }
