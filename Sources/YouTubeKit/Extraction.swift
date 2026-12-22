@@ -27,8 +27,7 @@ class Extraction {
     /// Allows to override player id in case we have a (currently) unsolvable in the future
     private static let PLAYER_ID_OVERRIDE: String? = nil
     private static let PLAYER_STS_OVERRIDE: Int? = nil
-    /// Fetches the `tv` variant (like yt-dlp), as the page's `player_ias*` variants of some players are unsolvable
-    private static let PLAYER_VARIANT_OVERRIDE: String? = "/tv-player-ias.vflset/tv-player-ias.js"
+    private static let PLAYER_VARIANT_OVERRIDE: String? = nil
 
     /// Get the base JavaScript url
     class func jsURL(html: String) throws -> String {
@@ -42,7 +41,9 @@ class Extraction {
            let prefix = groupMatches[1]?.content,
            let playerID = groupMatches[2]?.content,
            let suffix = groupMatches[3]?.content {
-            let fixedURL = prefix + (PLAYER_ID_OVERRIDE ?? playerID) + (PLAYER_VARIANT_OVERRIDE ?? suffix)
+            let id = PLAYER_ID_OVERRIDE ?? playerID
+            let variant = PLAYER_VARIANT_OVERRIDE ?? playerVariant(playerID: id, path: suffix, html: html)
+            let fixedURL = prefix + id + variant
             guard let normalizedURL = URL(string: fixedURL, relativeTo: URL(string: "https://youtube.com"))?.absoluteURL else {
                 throw YouTubeKitError.regexMatchError
             }
@@ -58,7 +59,8 @@ class Extraction {
     /// Get the YouTube player base JavaScript path.
     class func getYTPlayerJS(html: String) throws -> String {
         let jsURLPatterns = [
-            NSRegularExpression(#"(/s/player/[\w\d]+/[\w\d_/.]+/base\.js)"#)
+            NSRegularExpression(#""PLAYER_JS_URL"\s*:\s*"(/s/player/[\w./-]+\.js(?:\?[^"]*)?)""#),
+            NSRegularExpression(#"(/s/player/[\w\d]+/[\w\d_/.-]+/(?:base|tv-player-[\w-]+)\.js)"#)
         ]
         
         for pattern in jsURLPatterns {
@@ -517,6 +519,25 @@ class Extraction {
             return (mimeTypeResult.content, codecsResult.content.split(separator: ",").map { String($0).strip(from: " ") })
         }
         throw YouTubeKitError.regexMatchError
+    }
+
+    /// Only substitute players with compatible timestamps (https://github.com/yt-dlp/yt-dlp/pull/18247).
+    private static func playerVariant(playerID: String, path: String, html: String) -> String {
+        let tv = "/tv-player-ias.vflset/tv-player-ias.js"
+        let tcl = playerID == "75013312"
+            ? "/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js"
+            : "/player_ias_tcl.vflset/en_US/base.js"
+
+        if let sts = NSRegularExpression(#""STS"\s*:\s*"?([0-9]+)"?\s*[,}]"#).firstMatch(in: html, group: 1)?.content,
+           Int(sts) != 0 {
+            if sts.count == 5 { return tv }
+            if sts.count == 8 && sts.hasSuffix("001") { return tcl }
+            return path
+        }
+
+        if NSRegularExpression(#"[_-]tcl[.-]"#).matches(path) { return tcl }
+        let standardPlayer = NSRegularExpression(#"^/player_(?:ias|es6|embed|embed_es6)(?:_tcc|_tce)?\.vflset/"#)
+        return standardPlayer.matches(path) ? tv : path
     }
     
 }
