@@ -97,6 +97,9 @@ final class ExtractionTests: XCTestCase {
         let specialPlayer = #"<script src="/s/player/75013312/tv-player-es6-tcl.vflset/tv-player-es6-tcl.js"></script>"#
         XCTAssertEqual(try Extraction.jsURL(html: specialPlayer), "https://youtube.com/s/player/75013312/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js")
 
+        let zeroTimestamp = #"ytcfg.set({"STS":0,"PLAYER_JS_URL":"/s/player/e03ac44d/player_ias.vflset/en_US/base.js"});"#
+        XCTAssertEqual(try Extraction.jsURL(html: zeroTimestamp), "https://youtube.com/s/player/e03ac44d/tv-player-ias.vflset/tv-player-ias.js")
+
         let unknownSuffix = #"ytcfg.set({"STS":20802002,"PLAYER_JS_URL":"/s/player/e03ac44d/player_ias_tcl.vflset/de_DE/new.js"});"#
         XCTAssertEqual(try Extraction.jsURL(html: unknownSuffix), "https://youtube.com/s/player/e03ac44d/player_ias_tcl.vflset/de_DE/new.js")
     }

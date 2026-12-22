@@ -528,7 +528,8 @@ class Extraction {
             ? "/tv-player-ias-tcl.vflset/tv-player-ias-tcl.js"
             : "/player_ias_tcl.vflset/en_US/base.js"
 
-        if let sts = NSRegularExpression(#""STS"\s*:\s*"?([0-9]+)"?\s*[,}]"#).firstMatch(in: html, group: 1)?.content {
+        if let sts = NSRegularExpression(#""STS"\s*:\s*"?([0-9]+)"?\s*[,}]"#).firstMatch(in: html, group: 1)?.content,
+           Int(sts) != 0 {
             if sts.count == 5 { return tv }
             if sts.count == 8 && sts.hasSuffix("001") { return tcl }
             return path
