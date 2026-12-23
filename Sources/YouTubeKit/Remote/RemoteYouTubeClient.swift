@@ -122,8 +122,12 @@ class RemoteYouTubeClient {
                 if !request.allowRedirects || request.applyCookiesOnRedirect {
                     let configuration = URLSessionConfiguration.default
                     let delegate = ConfigurableURLSessionDelegate(allowsRedirect: request.allowRedirects, applyCookiesOnRedirect: request.applyCookiesOnRedirect, saveIntermediateResponses: request.saveIntermediateResponses)
-                    let session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
-                    let (data, response) = try await session.data(for: request.urlRequest)
+                    let (data, response) = try await URLSession.withTemporarySession(
+                        configuration: configuration,
+                        delegate: delegate
+                    ) { session in
+                        try await session.data(for: request.urlRequest)
+                    }
                     
                     var remoteResponse = RemoteURLResponse(id: request.id, data: data, response: response)
                     if request.saveIntermediateResponses {
