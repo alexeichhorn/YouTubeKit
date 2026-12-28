@@ -11,16 +11,9 @@ import Foundation
 @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
 public class YouTube {
     
-    private var _js: String?
+    private static let scriptCache = PlayerScriptCache()
+    private var script: PlayerScriptCache.Entry?
     private var _jsURL: URL?
-    
-#if swift(>=5.10)
-    nonisolated(unsafe) private static var __js: String? // caches js between calls
-    nonisolated(unsafe) private static var __jsURL: URL?
-#else
-    private static var __js: String? // caches js between calls
-    private static var __jsURL: URL?
-#endif
     
     private var _videoInfos: [InnerTube.VideoInfo]?
     
@@ -193,24 +186,19 @@ public class YouTube {
         }
     }
     
-    var js: String {
-        get async throws {
-            if let cached = _js {
-                return cached
+    private func playerScript(replacing rejected: PlayerScriptCache.Entry? = nil) async throws -> String {
+        if rejected == nil, let script { return script.source }
+
+        let url = try await jsURL
+        let entry = try await Self.scriptCache.load(for: url, replacing: rejected) {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return Data()
             }
-            
-            let jsURL = try await jsURL
-            
-            if YouTube.__jsURL != jsURL {
-                let (data, _) = try await URLSession.shared.data(from: jsURL)
-                _js = String(data: data, encoding: .utf8) ?? ""
-                YouTube.__js = _js
-                YouTube.__jsURL = jsURL
-            } else {
-                _js = YouTube.__js
-            }
-            return _js!
+            return data
         }
+        script = entry
+        return entry.source
     }
 
     var signatureTimestamp: Int? {
@@ -219,7 +207,7 @@ public class YouTube {
                 return cached
             }
             
-            _signatureTimestamp = try await Extraction.extractSignatureTimestamp(fromJS: js)
+            _signatureTimestamp = try await Extraction.extractSignatureTimestamp(fromJS: playerScript())
             return _signatureTimestamp
         }
     }
@@ -262,14 +250,12 @@ public class YouTube {
                         var streamManifest = Extraction.applyDescrambler(streamData: streamingData)
                         
                         do {
-                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: js)
+                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript())
                         } catch {
-                            // to force an update to the js file, we clear the cache and retry
-                            _js = nil
+                            let rejected = script
+                            script = nil
                             _jsURL = nil
-                            YouTube.__js = nil
-                            YouTube.__jsURL = nil
-                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: js)
+                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript(replacing: rejected))
                         }
                         
                         // filter out dubbed audio tracks
@@ -277,6 +263,10 @@ public class YouTube {
                         
                         let newStreams = streamManifest.compactMap { try? Stream(format: $0, availableAt: videoInfo.streamsAvailableAt) }
                         
+                        if !newStreams.isEmpty, let script {
+                            await Self.scriptCache.confirm(script)
+                        }
+
                         // make sure only one stream per itag exists
                         for stream in newStreams {
                             if existingITags.insert(stream.itag.itag).inserted {
