@@ -191,7 +191,10 @@ public class YouTube {
 
         let url = try await jsURL
         let entry = try await Self.scriptCache.load(for: url, replacing: rejected) {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return Data()
+            }
             return data
         }
         script = entry
@@ -260,6 +263,10 @@ public class YouTube {
                         
                         let newStreams = streamManifest.compactMap { try? Stream(format: $0, availableAt: videoInfo.streamsAvailableAt) }
                         
+                        if !newStreams.isEmpty, let script {
+                            await Self.scriptCache.confirm(script)
+                        }
+
                         // make sure only one stream per itag exists
                         for stream in newStreams {
                             if existingITags.insert(stream.itag.itag).inserted {

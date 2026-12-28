@@ -7,6 +7,11 @@ actor PlayerScriptCache {
     struct Entry: Sendable, Equatable {
         let url: URL
         let source: String
+
+        init(url: URL, data: Data) {
+            self.url = url
+            self.source = String(data: data, encoding: .utf8) ?? ""
+        }
     }
 
     private var current: Entry?
@@ -25,15 +30,14 @@ actor PlayerScriptCache {
         if let rejected { invalidate(rejected) }
         if let cached = entry(for: url) { return cached }
         let data = try await fetch()
-        return store(data, for: url)
+        return Entry(url: url, data: data)
     }
 
-    func store(_ data: Data, for url: URL) -> Entry {
-        let entry = Entry(url: url, source: String(data: data, encoding: .utf8) ?? "")
-        // A missing timestamp is usable for metadata on this instance, but
-        // other lookups should have another chance to load a valid response.
-        if !entry.source.isEmpty { current = entry }
-        return entry
+    // Responses stay instance-local until they produce streams. In particular,
+    // a second failed response must not displace a working script.
+    func confirm(_ entry: Entry) {
+        guard !entry.source.isEmpty else { return }
+        current = entry
     }
 
     func invalidate(_ entry: Entry) {
