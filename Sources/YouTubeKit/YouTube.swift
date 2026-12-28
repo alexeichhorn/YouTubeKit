@@ -196,11 +196,9 @@ public class YouTube {
                 entry = cached
             } else {
                 let (data, _) = try await URLSession.shared.data(from: url)
-                guard let source = String(data: data, encoding: .utf8), !source.isEmpty else {
-                    throw YouTubeKitError.extractError
-                }
-                entry = PlayerScriptCache.Entry(url: url, source: source)
-                await Self.scriptCache.store(entry)
+                // Metadata and live streams can still work without a timestamp.
+                guard let fresh = await Self.scriptCache.store(data, for: url) else { return "" }
+                entry = fresh
             }
             script = entry
             return entry.source

@@ -20,8 +20,11 @@ actor PlayerScriptCache {
         current?.url == url ? current : nil
     }
 
-    func store(_ entry: Entry) {
+    func store(_ data: Data, for url: URL) -> Entry? {
+        guard let source = String(data: data, encoding: .utf8), !source.isEmpty else { return nil }
+        let entry = Entry(url: url, source: source)
         current = entry
+        return entry
     }
 
     func invalidate(_ entry: Entry) {
