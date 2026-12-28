@@ -30,4 +30,35 @@ final class HTTPStatusTests: XCTestCase {
             XCTAssertEqual((error as? URLError)?.code, .badServerResponse)
         }
     }
+
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
+    func testRemoteMethodSurvivesWatchPageHTTPFailure() async throws {
+        let video = YouTube(videoID: "example", methods: [.remote])
+        let eligible = try await video.methodsForStreams { throw HTTPStatusError(statusCode: 503) }
+        XCTAssertEqual(eligible, [.remote])
+        do {
+            _ = try await video.methodsForStreams { throw YouTubeKitError.videoPrivate }
+            XCTFail("Explicit availability errors must still propagate")
+        } catch {
+            XCTAssertEqual(error as? YouTubeKitError, .videoPrivate)
+        }
+    }
+
+#if canImport(JavaScriptCore)
+    @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
+    func testHTTPFailureNeverEnablesAnUnconfiguredMethod() async throws {
+        let local = YouTube(videoID: "example", methods: [.local])
+        do {
+            _ = try await local.methodsForStreams { throw HTTPStatusError(statusCode: 429) }
+            XCTFail("Expected the original HTTP error")
+        } catch {
+            XCTAssertEqual((error as? HTTPStatusError)?.statusCode, 429)
+        }
+        let both = YouTube(videoID: "example", methods: [.local, .remote])
+        let normal = try await both.methodsForStreams {}
+        XCTAssertEqual(normal, [.local, .remote])
+        let fallback = try await both.methodsForStreams { throw HTTPStatusError(statusCode: 429) }
+        XCTAssertEqual(fallback, [.remote])
+    }
+#endif
 }

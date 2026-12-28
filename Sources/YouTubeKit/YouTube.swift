@@ -238,17 +238,33 @@ public class YouTube {
         }
     }
     
+    /// A failed local HTTP preflight cannot establish video availability.
+    /// Keep explicitly configured remote methods eligible in that case.
+    func methodsForStreams(check: () async throws -> Void) async throws -> [ExtractionMethod] {
+        do {
+            try await check()
+            return methods
+        } catch let error as HTTPStatusError {
+            let remoteMethods = methods.filter {
+                if case .remote = $0 { return true }
+                return false
+            }
+            guard !remoteMethods.isEmpty else { throw error }
+            return remoteMethods
+        }
+    }
+
     /// Interface to query both adaptive (DASH) and progressive streams.
     /// Returns a list of streams if they have been initialized.
     /// If the streams have not been initialized, finds all relevant streams and initializes them.
     public var streams: [Stream] {
         get async throws {
-            try await checkAvailability()
+            let eligibleMethods = try await methodsForStreams(check: checkAvailability)
             if let cached = _fmtStreams {
                 return cached
             }
             
-            let result = try await Task.retry(with: methods) { method in
+            let result = try await Task.retry(with: eligibleMethods) { method in
                 switch method {
 #if canImport(JavaScriptCore)
                 case .local:
