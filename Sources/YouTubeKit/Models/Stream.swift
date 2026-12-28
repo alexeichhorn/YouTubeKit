@@ -29,6 +29,9 @@ public struct Stream: Sendable {
     @available(*, deprecated, message: "Might be empty if using remote fetching method. Use `videoCodec`, `audioCodec` or `fileExtension` instead.")
     public let subtype: String
     
+    /// Approximate duration of this stream in seconds, if supplied by the local player response.
+    public let approximateDuration: TimeInterval?
+
     private let filesize: Int?
     
     /// Earliest time YouTube serves `url`. A request before that can fail with 403 for the lifetime of the URL,
@@ -71,6 +74,10 @@ public struct Stream: Sendable {
         
         self.bitrate = format.bitrate
         self.averageBitrate = format.averageBitrate
+        self.approximateDuration = format.approxDurationMs.flatMap { value in
+            guard let milliseconds = Int64(value), milliseconds > 0 else { return nil }
+            return TimeInterval(milliseconds) / 1000
+        }
         self.filesize = format.contentLength.flatMap { Int($0) }
         self.availableAt = availableAt
     }
@@ -93,6 +100,7 @@ public struct Stream: Sendable {
         
         self.bitrate = remoteStream.videoBitrate ?? remoteStream.audioBitrate
         self.averageBitrate = remoteStream.averageBitrate
+        self.approximateDuration = nil
         self.filesize = remoteStream.filesize
         
         // created right after the streams arrive, so latency only makes this later than needed
