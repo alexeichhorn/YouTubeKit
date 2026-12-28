@@ -1,79 +1,41 @@
 #!/bin/bash
+# Refresh the three bundled files from published artifacts, without a local JS build.
+# For an update, review the new EJS release and its package.json dependency versions.
+# Update each URL and SHA-256 together from independently verified files. Review the
+# resulting resource diff and run the package tests before committing it.
+set -euo pipefail
 
-set -e  # Exit on error
+script_dir=$(CDPATH= cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
+resources="$script_dir/../Sources/YouTubeKit/Resources"
+stage=$(mktemp -d "$script_dir/.resources.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
 
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+files=()
+fetch() {
+    local name=$1 url=$2 digest=$3 actual
+    printf 'Downloading %s\n' "$name"
+    curl -q --fail --silent --show-error --location \
+        --proto '=https' --proto-redir '=https' --max-time 60 \
+        --output "$stage/$name" "$url"
 
-# Get script directory
-SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
-RESOURCES_DIR="$SCRIPT_DIR/../Sources/YouTubeKit/Resources"
+    actual=$(shasum -a 256 < "$stage/$name")
+    if [[ ${actual%% *} != "$digest" ]]; then
+        printf 'SHA-256 mismatch for %s\n' "$name" >&2
+        exit 1
+    fi
+    files+=("$stage/$name")
+}
 
-echo -e "${GREEN}==> Updating YouTubeKit JavaScript resources${NC}\n"
+fetch yt_ejs_helper.js \
+    'https://github.com/yt-dlp/ejs/releases/download/0.9.0/yt.solver.core.js' \
+    'e95781a62ab6b5932ceac708365c9a918f2640ac133855b8aa7242d50d5072a4'
+fetch meriyah.umd.js \
+    'https://cdn.jsdelivr.net/npm/meriyah@7.4.2/dist/meriyah.umd.js' \
+    'a530904d780ba384b9a1a6c1fb9ff96fd08e87cdd6543a436a50542a9e2f5255'
+fetch astring.umd.js \
+    'https://unpkg.com/astring@1.9.0/dist/astring.min.js' \
+    '0c479b5d1ad846bdf05cc9a0f1a6c746e7b342f33a125759b51b9004628098a7'
 
-# Create temp directory
-TEMP_DIR=$(mktemp -d)
-trap "rm -rf $TEMP_DIR" EXIT
-
-cd "$TEMP_DIR"
-
-# Step 1: Clone and build yt-dlp/ejs
-echo -e "${YELLOW}[1/3]${NC} Cloning yt-dlp/ejs..."
-git clone --depth 1 https://github.com/yt-dlp/ejs.git ytdlp-ejs 2>&1 | grep -v "^Cloning" || true
-cd ytdlp-ejs
-
-echo -e "${YELLOW}[1/3]${NC} Installing dependencies..."
-npm install --silent 2>&1 | grep -E "^(added|changed|removed|audited)" || true
-
-echo -e "${YELLOW}[1/3]${NC} Building yt-dlp/ejs..."
-npm run bundle --silent 2>&1 | grep -E "^(SHA3|created)" || true
-
-# Get versions from package.json
-MERIYAH_VERSION=$(node -pe "require('./package.json').dependencies.meriyah")
-ASTRING_VERSION=$(node -pe "require('./package.json').dependencies.astring")
-
-echo -e "${GREEN}✓${NC} Built yt.solver.core.js"
-echo -e "  Using meriyah@${MERIYAH_VERSION}, astring@${ASTRING_VERSION}\n"
-
-# Go back to temp dir
-cd "$TEMP_DIR"
-
-# Step 2: Download meriyah
-echo -e "${YELLOW}[2/3]${NC} Downloading meriyah@${MERIYAH_VERSION}..."
-curl -sL "https://cdn.jsdelivr.net/npm/meriyah@${MERIYAH_VERSION}/dist/meriyah.umd.js" \
-  -o meriyah.umd.js
-
-if [ ! -s meriyah.umd.js ]; then
-    echo -e "${RED}✗${NC} Failed to download meriyah.umd.js"
-    exit 1
-fi
-echo -e "${GREEN}✓${NC} Downloaded meriyah.umd.js ($(wc -c < meriyah.umd.js | awk '{print int($1/1024)}')KB)\n"
-
-# Step 3: Download astring
-echo -e "${YELLOW}[3/3]${NC} Downloading astring@${ASTRING_VERSION}..."
-curl -sL "https://unpkg.com/astring@${ASTRING_VERSION}/dist/astring.min.js" \
-  -o astring.umd.js
-
-if [ ! -s astring.umd.js ]; then
-    echo -e "${RED}✗${NC} Failed to download astring.umd.js"
-    exit 1
-fi
-echo -e "${GREEN}✓${NC} Downloaded astring.umd.js ($(wc -c < astring.umd.js | awk '{print int($1/1024)}')KB)\n"
-
-# Copy files to Resources
-echo -e "${YELLOW}Copying files to Resources directory...${NC}"
-cp ytdlp-ejs/dist/yt.solver.core.js "$RESOURCES_DIR/yt_ejs_helper.js"
-cp meriyah.umd.js "$RESOURCES_DIR/"
-cp astring.umd.js "$RESOURCES_DIR/"
-
-# Show final sizes
-echo -e "\n${GREEN}==> Update complete!${NC}"
-echo -e "\nResource files:"
-ls -lh "$RESOURCES_DIR" | grep -E "\.(js)$" | awk '{printf "  %-25s %6s\n", $9, $5}'
-
-echo -e "\n${YELLOW}Next steps:${NC}"
-echo -e "  1. Run tests: ${GREEN}swift test${NC}"
-echo -e "  2. Commit changes if tests pass\n"
+# Leave the entire existing bundle untouched on any download or checksum failure.
+mv "${files[@]}" "$resources/"
+printf 'Updated verified resources in %s\n' "$resources"
