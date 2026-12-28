@@ -240,6 +240,7 @@ public class YouTube {
     /// If the streams have not been initialized, finds all relevant streams and initializes them.
     public var streams: [Stream] {
         get async throws {
+            try Task.checkCancellation()
             try await checkAvailability()
             if let cached = _fmtStreams {
                 return cached
@@ -257,6 +258,7 @@ public class YouTube {
                     var existingITags = Set<Int>()
                     
                     func process(videoInfo: InnerTube.VideoInfo) async throws {
+                        try Task.checkCancellation()
                         guard let streamingData = videoInfo.streamingData else { return }
                         
                         var streamManifest = Extraction.applyDescrambler(streamData: streamingData)
@@ -264,6 +266,8 @@ public class YouTube {
                         do {
                             try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: js)
                         } catch {
+                            try Task.checkCancellation()
+                            if error is CancellationError { throw error }
                             // to force an update to the js file, we clear the cache and retry
                             _js = nil
                             _jsURL = nil
@@ -336,6 +340,7 @@ public class YouTube {
                     return [streamingData]
                 }
 
+                try Task.checkCancellation()
                 try await bypassAgeGate()
                 let streamingData = try await videoInfos.compactMap { $0.streamingData }
                 if !streamingData.isEmpty {
@@ -360,22 +365,13 @@ public class YouTube {
                 return cached
             }
             
-            // try extracting video infos from watch html directly as well
-            let watchVideoInfoTask = Task<InnerTube.VideoInfo?, Never> { [log] in
-                do {
-                    return nil //try await Extraction.getVideoInfo(fromHTML: watchHTML)  // (temporarily disabled)
-                } catch let error {
-                    os_log("Couldn't extract video info from main watch html: %{public}@", log: log, type: .debug, error.localizedDescription)
-                    return nil
-                }
-            }
-
+            try Task.checkCancellation()
             let signatureTimestamp = try await signatureTimestamp
             let ytcfg = try await ytcfg
             
             let innertubeClients: [InnerTube.ClientType] = [.tvSamsung, .visionOS, .web]
             
-            let results: [Result<InnerTube.VideoInfo, Error>] = await innertubeClients.concurrentMap { [videoID, useOAuth, allowOAuthCache] client in
+            let results: [Result<InnerTube.VideoInfo, Error>] = try await innertubeClients.concurrentMap { [videoID, useOAuth, allowOAuthCache] client in
                 let innertube = InnerTube(client: client, signatureTimestamp: signatureTimestamp, ytcfg: ytcfg, useOAuth: useOAuth, allowCache: allowOAuthCache)
                 
                 do {
@@ -398,11 +394,6 @@ public class YouTube {
                 }
             }
             
-            // append potentially extracted video info (with least priority)
-            if let watchVideoInfo = await watchVideoInfoTask.value {
-                videoInfos.append(watchVideoInfo)
-            }
-            
             // remove video infos with incorrect videoID
             for (i, videoInfo) in videoInfos.enumerated() where videoInfo.videoDetails?.videoId != videoID {
                 os_log("Skipping player response from client %{public}i. Got player response for %{public}@ instead of %{public}@", log: log, type: .info, i, videoInfo.videoDetails?.videoId ?? "nil", videoID)
@@ -419,6 +410,7 @@ public class YouTube {
     }
     
     private func loadAdditionalVideoInfos(forClient client: InnerTube.ClientType) async throws -> InnerTube.VideoInfo {
+        try Task.checkCancellation()
         let signatureTimestamp = try await signatureTimestamp
         let ytcfg = if client == .webEmbed {
             try await Extraction.extractYtCfg(from: embedHTML)
