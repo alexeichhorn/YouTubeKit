@@ -177,7 +177,8 @@ class InnerTube {
         
         // TODO: handle oauth auth case again
         
-        let (responseData, _) = try await URLSession.shared.data(for: request)
+        let (responseData, response) = try await URLSession.shared.data(for: request)
+        try HTTPStatusError.validate(response)
         
         return try JSONDecoder().decode(T.self, from: responseData)
     }

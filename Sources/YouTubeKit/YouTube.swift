@@ -113,6 +113,7 @@ public class YouTube {
                 os_log("Watch page blocked, falling back to embed page", log: log, type: .info)
                 _watchHTML = try await embedHTML
             } else {
+                try HTTPStatusError.validate(response)
                 _watchHTML = String(data: data, encoding: .utf8) ?? ""
             }
             return _watchHTML!
@@ -129,7 +130,8 @@ public class YouTube {
             request.setValue("en-US,en", forHTTPHeaderField: "accept-language")
             request.setValue("https://www.reddit.com/", forHTTPHeaderField: "Referer")
             request.httpShouldHandleCookies = false
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            try HTTPStatusError.validate(response)
             _embedHTML = String(data: data, encoding: .utf8) ?? ""
             return _embedHTML!
         }
@@ -202,7 +204,8 @@ public class YouTube {
             let jsURL = try await jsURL
             
             if YouTube.__jsURL != jsURL {
-                let (data, _) = try await URLSession.shared.data(from: jsURL)
+                let (data, response) = try await URLSession.shared.data(from: jsURL)
+                try HTTPStatusError.validate(response)
                 _js = String(data: data, encoding: .utf8) ?? ""
                 YouTube.__js = _js
                 YouTube.__jsURL = jsURL
