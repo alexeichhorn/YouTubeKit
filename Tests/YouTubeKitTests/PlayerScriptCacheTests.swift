@@ -26,6 +26,41 @@ final class PlayerScriptCacheTests: XCTestCase {
         XCTAssertNil(remaining)
     }
 
+    func testRetryReusesConcurrentRefreshWithoutNetwork() async throws {
+        let cache = PlayerScriptCache()
+        let url = try XCTUnwrap(URL(string: "https://example.com/player"))
+        let failed = await cache.store(Data("old".utf8), for: url)
+        let refreshed = await cache.store(Data("fresh".utf8), for: url)
+
+        let result = try await cache.load(for: url, replacing: failed) {
+            throw URLError(.notConnectedToInternet)
+        }
+        XCTAssertEqual(result, refreshed)
+    }
+
+    func testRetryFetchesWhenIdenticalContentsWereStoredAgain() async throws {
+        let cache = PlayerScriptCache()
+        let url = try XCTUnwrap(URL(string: "https://example.com/player"))
+        let failed = await cache.store(Data("old".utf8), for: url)
+        _ = await cache.store(Data("old".utf8), for: url)
+
+        let result = try await cache.load(for: url, replacing: failed) { Data("new".utf8) }
+        XCTAssertEqual(result.source, "new")
+        let cached = await cache.entry(for: url)
+        XCTAssertEqual(cached, result)
+    }
+
+    func testRetryCannotReuseARefreshForAnotherURL() async throws {
+        let cache = PlayerScriptCache()
+        let url = try XCTUnwrap(URL(string: "https://example.com/player"))
+        let failed = await cache.store(Data("old".utf8), for: url)
+        _ = await cache.store(Data("other".utf8), for: url.appendingPathComponent("other"))
+
+        let result = try await cache.load(for: url, replacing: failed) { Data("new".utf8) }
+        XCTAssertEqual(result.url, url)
+        XCTAssertEqual(result.source, "new")
+    }
+
     func testUnusableResponseLeavesTheLastValidEntryAlone() async throws {
         let cache = PlayerScriptCache()
         let url = try XCTUnwrap(URL(string: "https://example.com/player"))

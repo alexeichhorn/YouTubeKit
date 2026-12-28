@@ -15,6 +15,19 @@ actor PlayerScriptCache {
         current?.url == url ? current : nil
     }
 
+    func load(
+        for url: URL,
+        replacing rejected: Entry?,
+        fetch: @Sendable () async throws -> Data
+    ) async throws -> Entry {
+        // Another lookup may already have refreshed this URL. Reject only
+        // the failed contents and check for a replacement in one actor turn.
+        if let rejected { invalidate(rejected) }
+        if let cached = entry(for: url) { return cached }
+        let data = try await fetch()
+        return store(data, for: url)
+    }
+
     func store(_ data: Data, for url: URL) -> Entry {
         let entry = Entry(url: url, source: String(data: data, encoding: .utf8) ?? "")
         // A missing timestamp is usable for metadata on this instance, but

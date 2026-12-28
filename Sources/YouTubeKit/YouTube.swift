@@ -186,16 +186,13 @@ public class YouTube {
         }
     }
     
-    private func playerScript(reload: Bool = false) async throws -> String {
-        if !reload, let script { return script.source }
+    private func playerScript(replacing rejected: PlayerScriptCache.Entry? = nil) async throws -> String {
+        if rejected == nil, let script { return script.source }
 
         let url = try await jsURL
-        let entry: PlayerScriptCache.Entry
-        if !reload, let cached = await Self.scriptCache.entry(for: url) {
-            entry = cached
-        } else {
+        let entry = try await Self.scriptCache.load(for: url, replacing: rejected) {
             let (data, _) = try await URLSession.shared.data(from: url)
-            entry = await Self.scriptCache.store(data, for: url)
+            return data
         }
         script = entry
         return entry.source
@@ -252,11 +249,10 @@ public class YouTube {
                         do {
                             try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript())
                         } catch {
-                            // to force an update to the js file, we clear the cache and retry
-                            if let script { await Self.scriptCache.invalidate(script) }
+                            let rejected = script
                             script = nil
                             _jsURL = nil
-                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript(reload: true))
+                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript(replacing: rejected))
                         }
                         
                         // filter out dubbed audio tracks
