@@ -6,28 +6,35 @@ final class PlayerScriptCacheTests: XCTestCase {
     func testLateInvalidationCannotEvictNewerEntryAtSameURL() async throws {
         let cache = PlayerScriptCache()
         let url = try XCTUnwrap(URL(string: "https://example.com/player"))
-        let first = await cache.store(Data("old".utf8), for: url)
-        let second = await cache.store(Data("new".utf8), for: url)
-        let older = try XCTUnwrap(first)
-        let newer = try XCTUnwrap(second)
+        let older = await cache.store(Data("old".utf8), for: url)
+        let newer = await cache.store(Data("new".utf8), for: url)
         await cache.invalidate(older)
         let kept = await cache.entry(for: url)
-        XCTAssertTrue(kept === newer)
+        XCTAssertEqual(kept, newer)
         await cache.invalidate(newer)
         let removed = await cache.entry(for: url)
         XCTAssertNil(removed)
+    }
+
+    func testInvalidatingDuplicateContentRemovesBothCopies() async throws {
+        let cache = PlayerScriptCache()
+        let url = try XCTUnwrap(URL(string: "https://example.com/player"))
+        let first = await cache.store(Data("same".utf8), for: url)
+        _ = await cache.store(Data("same".utf8), for: url)
+        await cache.invalidate(first)
+        let remaining = await cache.entry(for: url)
+        XCTAssertNil(remaining)
     }
 
     func testUnusableResponseLeavesTheLastValidEntryAlone() async throws {
         let cache = PlayerScriptCache()
         let url = try XCTUnwrap(URL(string: "https://example.com/player"))
         let original = await cache.store(Data("existing".utf8), for: url)
-        XCTAssertNotNil(original)
         for data in [Data(), Data([0xff])] {
             let result = await cache.store(data, for: url)
-            XCTAssertNil(result)
+            XCTAssertEqual(result.source, "")
             let kept = await cache.entry(for: url)
-            XCTAssertTrue(kept === original)
+            XCTAssertEqual(kept, original)
         }
     }
 
@@ -38,10 +45,10 @@ final class PlayerScriptCacheTests: XCTestCase {
             for index in 0..<64 {
                 group.addTask {
                     let url = root.appendingPathComponent(String(index))
-                    guard let entry = await cache.store(Data(String(index).utf8), for: url) else { return false }
+                    let entry = await cache.store(Data(String(index).utf8), for: url)
                     let read = await cache.entry(for: url)
                     await cache.invalidate(entry)
-                    return read == nil || read === entry
+                    return read == nil || read == entry
                 }
             }
             for await valid in group { XCTAssertTrue(valid) }

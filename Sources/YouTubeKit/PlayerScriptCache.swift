@@ -4,14 +4,9 @@ import Foundation
 /// snapshot so concurrent loads cannot pair a URL with another script's text.
 @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
 actor PlayerScriptCache {
-    final class Entry: Sendable {
+    struct Entry: Sendable, Equatable {
         let url: URL
         let source: String
-
-        init(url: URL, source: String) {
-            self.url = url
-            self.source = source
-        }
     }
 
     private var current: Entry?
@@ -20,15 +15,16 @@ actor PlayerScriptCache {
         current?.url == url ? current : nil
     }
 
-    func store(_ data: Data, for url: URL) -> Entry? {
-        guard let source = String(data: data, encoding: .utf8), !source.isEmpty else { return nil }
-        let entry = Entry(url: url, source: source)
-        current = entry
+    func store(_ data: Data, for url: URL) -> Entry {
+        let entry = Entry(url: url, source: String(data: data, encoding: .utf8) ?? "")
+        // A missing timestamp is usable for metadata on this instance, but
+        // other lookups should have another chance to load a valid response.
+        if !entry.source.isEmpty { current = entry }
         return entry
     }
 
     func invalidate(_ entry: Entry) {
         // A different request may already have refreshed this same URL.
-        if current === entry { current = nil }
+        if current == entry { current = nil }
     }
 }

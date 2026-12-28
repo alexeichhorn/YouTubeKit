@@ -186,23 +186,19 @@ public class YouTube {
         }
     }
     
-    var js: String {
-        get async throws {
-            if let script { return script.source }
+    private func playerScript(reload: Bool = false) async throws -> String {
+        if !reload, let script { return script.source }
 
-            let url = try await jsURL
-            let entry: PlayerScriptCache.Entry
-            if let cached = await Self.scriptCache.entry(for: url) {
-                entry = cached
-            } else {
-                let (data, _) = try await URLSession.shared.data(from: url)
-                // Metadata and live streams can still work without a timestamp.
-                guard let fresh = await Self.scriptCache.store(data, for: url) else { return "" }
-                entry = fresh
-            }
-            script = entry
-            return entry.source
+        let url = try await jsURL
+        let entry: PlayerScriptCache.Entry
+        if !reload, let cached = await Self.scriptCache.entry(for: url) {
+            entry = cached
+        } else {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            entry = await Self.scriptCache.store(data, for: url)
         }
+        script = entry
+        return entry.source
     }
 
     var signatureTimestamp: Int? {
@@ -211,7 +207,7 @@ public class YouTube {
                 return cached
             }
             
-            _signatureTimestamp = try await Extraction.extractSignatureTimestamp(fromJS: js)
+            _signatureTimestamp = try await Extraction.extractSignatureTimestamp(fromJS: playerScript())
             return _signatureTimestamp
         }
     }
@@ -254,13 +250,13 @@ public class YouTube {
                         var streamManifest = Extraction.applyDescrambler(streamData: streamingData)
                         
                         do {
-                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: js)
+                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript())
                         } catch {
                             // to force an update to the js file, we clear the cache and retry
                             if let script { await Self.scriptCache.invalidate(script) }
                             script = nil
                             _jsURL = nil
-                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: js)
+                            try await Extraction.applySignature(streamManifest: &streamManifest, videoInfo: videoInfo, js: playerScript(reload: true))
                         }
                         
                         // filter out dubbed audio tracks
