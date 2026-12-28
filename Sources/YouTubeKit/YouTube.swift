@@ -259,11 +259,11 @@ public class YouTube {
     /// If the streams have not been initialized, finds all relevant streams and initializes them.
     public var streams: [Stream] {
         get async throws {
-            let eligibleMethods = try await methodsForStreams(check: checkAvailability)
             if let cached = _fmtStreams {
                 return cached
             }
-            
+
+            let eligibleMethods = try await methodsForStreams(check: checkAvailability)
             let result = try await Task.retry(with: eligibleMethods) { method in
                 switch method {
 #if canImport(JavaScriptCore)
