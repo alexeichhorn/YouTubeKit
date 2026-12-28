@@ -3,7 +3,7 @@ import XCTest
 
 @available(iOS 13.0, watchOS 6.0, tvOS 13.0, macOS 10.15, *)
 final class StreamDurationTests: XCTestCase {
-    private func stream(milliseconds: String?) throws -> Stream {
+    private func stream(milliseconds: String?) throws -> YouTubeKit.Stream {
         var fields: [String: Any] = [
             "itag": 140,
             "url": "https://example.com/audio",
