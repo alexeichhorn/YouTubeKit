@@ -23,8 +23,13 @@ extension Task {
         
         for method in methods {
             do {
-                return try await block(method)
+                try Task<Never, Never>.checkCancellation()
+                let result = try await block(method)
+                try Task<Never, Never>.checkCancellation()
+                return result
             } catch let error {
+                try Task<Never, Never>.checkCancellation()
+                if error is CancellationError { throw error }
                 lastError = error
             }
         }
